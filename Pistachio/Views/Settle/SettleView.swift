@@ -83,7 +83,7 @@ struct SettleView: View {
                             HStack {
                                 Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
                                 VStack(alignment: .leading) {
-                                    Text("\(store.name(s.from)) paid \(store.name(s.to))")
+                                    Text("\(store.name(s.from)) paid \(store.objectName(s.to))")
                                     Text([s.method, s.note].filter { !$0.isEmpty }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }
@@ -140,7 +140,7 @@ struct SettleView: View {
     private func pendingRow(_ s: Settlement, currency: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(store.name(s.from)) paid \(store.name(s.to))")
+                Text("\(store.name(s.from)) paid \(store.objectName(s.to))")
                 Spacer()
                 Text(Money.format(s.amount, currency)).monospacedDigit()
             }

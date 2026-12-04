@@ -230,7 +230,7 @@ struct OwesSummary: View {
                     Image(systemName: "arrow.right").font(.caption.weight(.bold)).foregroundStyle(.secondary)
                     MemberBadge(member: store.household?.member(t.to), size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("\(store.name(t.from)) \(t.from == store.me ? "owe" : "owes") \(store.name(t.to))")
+                        Text("\(store.name(t.from)) \(t.from == store.me ? "owe" : "owes") \(store.objectName(t.to))")
                             .font(.subheadline)
                     }
                     Spacer()

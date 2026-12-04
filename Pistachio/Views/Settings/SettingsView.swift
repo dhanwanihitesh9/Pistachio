@@ -122,11 +122,15 @@ struct HouseholdSettingsView: View {
             }
 
             Section("Details") {
-                TextField("Name", text: $name)
+                LabeledContent("Name") {
+                    TextField("Household name", text: $name).multilineTextAlignment(.trailing)
+                }
                 Picker("Currency", selection: $currency) {
                     ForEach(OnboardingView.currencies, id: \.self) { Text($0) }
                 }
-                TextField("Country or region", text: $region)
+                LabeledContent("Region") {
+                    TextField("Country, for AI tips", text: $region).multilineTextAlignment(.trailing)
+                }
             }
 
             Section("Members") {
