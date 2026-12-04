@@ -17,6 +17,22 @@ final class BalanceTests: XCTestCase {
         XCTAssertFalse(balance.isSettled)
     }
 
+    func testOddAmountSharesAddUpToTheAmount() {
+        // 106.77 split 50/50 used to round to 53.38 + 53.38, losing a fils each time.
+        let expenses = [
+            Fixture.expense(Decimal(string: "106.77")!, paidBy: Fixture.b),
+            Fixture.expense(Decimal(string: "43.85")!, paidBy: Fixture.b),
+            Fixture.expense(Decimal(string: "10.01")!, paidBy: Fixture.a, shares: [Fixture.a: 33.33, Fixture.b: 66.67]),
+        ]
+        for e in expenses {
+            XCTAssertEqual(e.shareAmount(for: Fixture.a) + e.shareAmount(for: Fixture.b), e.amount)
+        }
+        let balance = BalanceCalculator.month(month, expenses: expenses, settlements: [], members: Fixture.household().members)
+        // What one member is owed is exactly what the other owes, so "to settle" matches.
+        XCTAssertEqual(balance.net(for: Fixture.a), -balance.net(for: Fixture.b))
+        XCTAssertEqual(balance.transfers.first?.amount, -balance.net(for: Fixture.a))
+    }
+
     func testCustomRatioAndPersonalExpense() {
         let expenses = [
             Fixture.expense(1000, paidBy: Fixture.a, shares: [Fixture.a: 60, Fixture.b: 40]), // B owes 400

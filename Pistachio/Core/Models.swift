@@ -116,8 +116,27 @@ struct Expense: SyncRecord, Hashable {
     var isShared: Bool { shares.contains { $0.key != paidBy && $0.value > 0 } }
 
     func shareAmount(for member: MemberID) -> Decimal {
-        guard let pct = shares[member], pct > 0 else { return 0 }
-        return (amount * Decimal(pct) / 100).rounded(2)
+        shareAmounts[member] ?? 0
+    }
+
+    /// Each member's share in currency, rounded to fils/cents so the shares always add up to
+    /// exactly `amount`. Rounding every share on its own loses a cent on odd amounts
+    /// (106.77 split 50/50 would be 53.38 + 53.38), which made "you're owed" and "to settle"
+    /// disagree and left a balance that could never be settled to zero. The rounding
+    /// remainder goes to the member with the largest share (ties go to the lowest id), so every
+    /// phone works out the same split.
+    var shareAmounts: [MemberID: Decimal] {
+        let members = shares.filter { $0.value > 0 }.map(\.key).sorted()
+        guard !members.isEmpty else { return [:] }
+        var result: [MemberID: Decimal] = [:]
+        for m in members { result[m] = (amount * Decimal(shares[m]!) / 100).rounded(2) }
+        let remainder = amount - result.values.reduce(0, +)
+        // Only tidy up rounding; a split that doesn't add up to 100% is left as it is.
+        if remainder != 0, abs(shares.values.reduce(0, +) - 100) < 0.05 {
+            let largest = members.max { (shares[$0]!, $1) < (shares[$1]!, $0) }!
+            result[largest]! += remainder
+        }
+        return result
     }
 }
 

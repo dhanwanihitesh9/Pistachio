@@ -215,6 +215,8 @@ struct DashboardView: View {
                         Spacer()
                         Text(Money.format(first.total, currency))
                             .font(.title3.weight(.bold)).fontDesign(.rounded).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                            .layoutPriority(1)
                     }
                     .contentShape(.rect)
                 }
@@ -453,7 +455,9 @@ private struct HeroCard: View {
     private func quickAction(_ title: String, _ symbol: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 6) {
+                // A fixed icon box keeps the four labels on one baseline whatever the symbol's height.
                 Image(systemName: symbol).font(.title3.weight(.semibold))
+                    .frame(height: 24)
                 Text(title).font(.caption.weight(.medium))
             }
             .foregroundStyle(.white)

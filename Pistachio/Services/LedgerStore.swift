@@ -85,6 +85,11 @@ final class LedgerStore {
         id == me ? "You" : (household?.name(of: id) ?? "Unknown")
     }
 
+    /// The name for the object of a sentence: "Sara owes you", not "Sara owes You".
+    func objectName(_ id: MemberID) -> String {
+        id == me ? "you" : name(id)
+    }
+
     // MARK: Setup
 
     func createHousehold(name: String, currency: String, region: String, myName: String, emoji: String) {

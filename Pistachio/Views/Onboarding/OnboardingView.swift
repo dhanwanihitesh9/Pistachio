@@ -114,7 +114,10 @@ struct OnboardingView: View {
                         Picker("Currency", selection: $currency) {
                             ForEach(Self.currencies, id: \.self) { Text($0) }
                         }
-                        TextField("Country or region (for AI tips)", text: $region)
+                        LabeledContent("Region") {
+                            TextField("Country, for AI tips", text: $region)
+                                .multilineTextAlignment(.trailing)
+                        }
                     } header: {
                         Text("Household")
                     } footer: {

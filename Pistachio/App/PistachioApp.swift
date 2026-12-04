@@ -40,7 +40,7 @@ struct PendingSync: Identifiable {
 struct RootView: View {
     @Environment(LedgerStore.self) private var store
     @Environment(PeerSyncService.self) private var peers
-    @State private var pending: PendingSync?
+    @State private var router = AppRouter()
     @State private var importError: String?
 
     var body: some View {
@@ -51,19 +51,19 @@ struct RootView: View {
                 MainTabView()
             }
         }
+        .environment(router)
         .onOpenURL { url in openSyncFile(url) }
         .onChange(of: peers.incoming?.id) { _, _ in
             // While the Sync screen is open it shows the preview itself.
             guard !peers.isSyncScreenVisible else { return }
             do {
-                pending = try PendingSync.fromNearby(peers, store: store)
+                if let pending = try PendingSync.fromNearby(peers, store: store) {
+                    router.sheet = .syncPreview(pending)
+                }
             } catch {
                 importError = error.localizedDescription
                 peers.incoming = nil
             }
-        }
-        .sheet(item: $pending, onDismiss: { peers.incoming = nil }) { item in
-            SyncPreviewSheet(pending: item)
         }
         .alert("Sync not applied", isPresented: Binding(get: { importError != nil }, set: { if !$0 { importError = nil } })) {
             Button("OK", role: .cancel) {}
@@ -78,8 +78,11 @@ struct RootView: View {
             return
         }
         do {
-            pending = PendingSync(preview: try store.preview(try SyncFile.read(url)))
+            // Shown through the app's single sheet slot, so it replaces whatever sheet is open
+            // (Settings, Add expense...) instead of being dropped silently behind it.
+            router.sheet = .syncPreview(PendingSync(preview: try store.preview(try SyncFile.read(url))))
         } catch {
+            router.sheet = nil
             importError = error.localizedDescription
         }
     }
@@ -89,9 +92,19 @@ struct RootView: View {
 @MainActor
 @Observable
 final class AppRouter {
-    enum Sheet: String, Identifiable {
+    enum Sheet: Identifiable {
         case addExpense, importStatement, sync, settings
-        var id: String { rawValue }
+        /// A sync received from a file or a nearby phone, waiting for Accept or Reject.
+        case syncPreview(PendingSync)
+        var id: String {
+            switch self {
+            case .addExpense: return "addExpense"
+            case .importStatement: return "importStatement"
+            case .sync: return "sync"
+            case .settings: return "settings"
+            case .syncPreview(let pending): return "syncPreview-\(pending.id)"
+            }
+        }
     }
     var sheet: Sheet?
     var selectedTab: AppTab = .home
@@ -115,9 +128,11 @@ enum AppTab: Hashable {
 
 struct MainTabView: View {
     @Environment(LedgerStore.self) private var store
-    @State private var router = AppRouter()
+    @Environment(PeerSyncService.self) private var peers
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
+        @Bindable var router = router
         TabView(selection: $router.selectedTab) {
             Tab("Home", systemImage: "house.fill", value: AppTab.home) {
                 DashboardView()
@@ -137,12 +152,16 @@ struct MainTabView: View {
             }
         }
         .minimizingTabBar()
-        .sheet(item: $router.sheet) { sheet in
+        .sheet(item: $router.sheet, onDismiss: {
+            // A nearby sync that was shown here has been answered or dismissed.
+            if !peers.isSyncScreenVisible { peers.incoming = nil }
+        }) { sheet in
             switch sheet {
             case .addExpense: ExpenseEditorView(expense: store.newExpense(), isNew: true)
             case .importStatement: StatementImportView()
             case .sync: SyncView()
             case .settings: SettingsView()
+            case .syncPreview(let pending): SyncPreviewSheet(pending: pending)
             }
         }
         .environment(router)
