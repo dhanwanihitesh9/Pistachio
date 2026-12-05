@@ -12,6 +12,7 @@ struct AIConfigView: View {
     @State private var temperature = 0.2
     @State private var testState: TestState = .idle
     @State private var loaded = false
+    @State private var hasConsent = AIConsent.hasAnyGrant
 
     enum TestState: Equatable {
         case idle, running, ok(String), failed(String)
@@ -131,6 +132,18 @@ struct AIConfigView: View {
                 case .failed(let message): Text(message).foregroundStyle(.red)
                 default: EmptyView()
                 }
+            }
+
+            Section {
+                Button("Ask again before sending data", role: .destructive) {
+                    AIConsent.revokeAll()
+                    hasConsent = false
+                }
+                .disabled(!hasConsent)
+            } header: {
+                Text("Privacy")
+            } footer: {
+                Text("AI is optional. Pistachio asks before it first sends anything to an AI service. Statement imports send the statement text, and insights send monthly totals only. The service you choose here receives that data under its own privacy policy.")
             }
         }
         .navigationTitle("AI configuration")

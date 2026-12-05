@@ -173,7 +173,7 @@ struct AccountPicker: View {
 // MARK: - Split editor
 
 /// Edits per-member percentages. A proportional bar shows the split at a glance; changing one
-/// member's slider rebalances the others so the total always stays at 100.
+/// member's slider or − / + rebalances the others so the total always stays at 100. Steps are 1%.
 struct SplitEditor: View {
     @Environment(LedgerStore.self) private var store
     @Binding var shares: [MemberID: Double]
@@ -215,10 +215,16 @@ struct SplitEditor: View {
                             .font(.body.weight(.semibold)).monospacedDigit()
                             .frame(minWidth: 44, alignment: .trailing)
                     }
-                    Slider(value: binding(for: member.id, among: members.map(\.id)), in: 0...100, step: 5)
-                        .tint(palette[index % palette.count])
-                        .accessibilityLabel("\(member.name)'s share")
-                        .accessibilityValue("\(Int((shares[member.id] ?? 0).rounded())) percent")
+                    HStack(spacing: 12) {
+                        // 1% steps: drag for big moves, use − / + to land on an exact whole percent.
+                        Slider(value: binding(for: member.id, among: members.map(\.id)), in: 0...100, step: 1)
+                            .tint(palette[index % palette.count])
+                            .accessibilityLabel("\(member.name)'s share")
+                            .accessibilityValue("\(Int((shares[member.id] ?? 0).rounded())) percent")
+                        Stepper("\(member.name)'s share", value: binding(for: member.id, among: members.map(\.id)), in: 0...100, step: 1)
+                            .labelsHidden()
+                            .fixedSize()
+                    }
                 }
             }
         }
@@ -256,7 +262,8 @@ struct SplitEditor: View {
     private func binding(for id: MemberID, among ids: [MemberID]) -> Binding<Double> {
         Binding(
             get: { shares[id] ?? 0 },
-            set: { newValue in
+            set: { raw in
+                let newValue = min(100, max(0, raw.rounded())) // whole percent for the member being edited
                 let others = ids.filter { $0 != id }
                 guard !others.isEmpty else { shares = [id: 100]; return }
                 let remaining = 100 - newValue

@@ -208,12 +208,16 @@ struct SyncPreviewSheet: View {
                 }
                 .controlSize(.large)
                 .padding()
+                // Opaque, so rows scrolling underneath don't show through the buttons
+                // (the iPad form sheet is short enough that they always did).
+                .background(Color(.systemGroupedBackground))
             }
             .alert("Couldn't apply the sync", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
         }
         .interactiveDismissDisabled()
+        .presentationSizing(.page)
     }
 
     private func row(_ title: String, _ c: ChangeCount) -> some View {

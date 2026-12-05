@@ -1,6 +1,13 @@
 import SwiftUI
 
 struct SettingsView: View {
+    static var appVersion: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info?["CFBundleVersion"] as? String ?? "?"
+        return "\(version) (\(build))"
+    }
+
     @Environment(LedgerStore.self) private var store
     @Environment(\.dismiss) private var dismiss
     @State private var showSync = false
@@ -48,6 +55,16 @@ struct SettingsView: View {
                     Text("Data")
                 } footer: {
                     Text("A backup is a sync file. Open it on a new phone after joining the same household to restore everything.")
+                }
+
+                Section("About") {
+                    Link(destination: URL(string: "https://hiteshdhanwani.com/pistachio/privacy")!) {
+                        Label("Privacy policy", systemImage: "hand.raised")
+                    }
+                    Link(destination: URL(string: "https://hiteshdhanwani.com/pistachio/app")!) {
+                        Label("Help and support", systemImage: "questionmark.circle")
+                    }
+                    LabeledContent("Version", value: Self.appVersion)
                 }
 
                 Section {

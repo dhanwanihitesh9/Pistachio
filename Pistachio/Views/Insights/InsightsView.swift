@@ -6,6 +6,7 @@ struct InsightsView: View {
     @State private var month = MonthKey.from(Date())
     @State private var isGenerating = false
     @State private var error: String?
+    @State private var pendingAIConsent: (() -> Void)?
 
     var body: some View {
         let reports = store.insights.filter { $0.monthKey == month }
@@ -32,7 +33,7 @@ struct InsightsView: View {
                             }
                         }
                         Button {
-                            Task { await generate() }
+                            requestInsights()
                         } label: {
                             HStack {
                                 if isGenerating { ProgressView().tint(.white) }
@@ -106,9 +107,24 @@ struct InsightsView: View {
                 MonthToolbar(month: $month)
             }
             .animation(.snappy, value: reports.count)
+            .aiConsentPrompt(pending: $pendingAIConsent, use: .insights, configuration: store.aiConfiguration)
             .alert("Couldn't generate insights", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(error ?? "") }
+        }
+    }
+
+    private func requestInsights() {
+        do {
+            _ = try AIService.makeClient(store.aiConfiguration) // fail early if AI isn't set up
+        } catch {
+            self.error = error.localizedDescription
+            return
+        }
+        if AIConsent.isGranted(for: store.aiConfiguration) {
+            Task { await generate() }
+        } else {
+            pendingAIConsent = { Task { await generate() } }
         }
     }
 

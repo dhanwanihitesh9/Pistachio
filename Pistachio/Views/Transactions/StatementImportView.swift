@@ -23,6 +23,8 @@ struct StatementImportView: View {
     /// Chosen before upload and applied to every extracted line, as in the web app.
     @State private var defaultAccount: UUID?
     @State private var defaultPayer: MemberID = ""
+    /// Set while the AI permission prompt is up; runs the AI step once the person allows it.
+    @State private var pendingAIConsent: (() -> Void)?
 
     var body: some View {
         NavigationStack {
@@ -67,6 +69,9 @@ struct StatementImportView: View {
                 case .failure(let error): stage = .failed(error.localizedDescription)
                 }
             }
+        }
+        .aiConsentPrompt(pending: $pendingAIConsent, use: .statement, configuration: store.aiConfiguration) {
+            stage = .failed("Nothing was sent. Without AI, Pistachio can only read CSV statements. Export a CSV from your bank, or allow AI next time.")
         }
         .interactiveDismissDisabled(isReviewing)
         .onAppear { if defaultPayer.isEmpty { defaultPayer = store.me } }
@@ -171,27 +176,16 @@ struct StatementImportView: View {
                 parsed = CSVStatementParser.parse(text)
             }
             if parsed.isEmpty {
-                stage = .working("Asking AI to find the transactions…")
-                parsed = try await AIService.parseStatement(
-                    text: text, currency: store.currency, configuration: store.aiConfiguration
-                ) { done, total in
-                    if total > 1 { stage = .working("Asking AI to find the transactions… part \(min(done + 1, total)) of \(total)") }
+                _ = try AIService.makeClient(store.aiConfiguration) // fail early if AI isn't set up
+                guard AIConsent.isGranted(for: store.aiConfiguration) else {
+                    stage = .working("Waiting for your permission to use AI…")
+                    pendingAIConsent = { Task { await parseWithAI(text) } }
+                    return
                 }
-            }
-            guard !parsed.isEmpty else {
-                stage = .failed("No transactions were found in this file.")
+                await parseWithAI(text)
                 return
             }
-            drafts = parsed.map { p in
-                DraftTransaction(
-                    parsed: p,
-                    include: !p.isCredit && !DuplicateDetector.isLikelyDuplicate(p, existing: store.expenses),
-                    isDuplicate: DuplicateDetector.isLikelyDuplicate(p, existing: store.expenses),
-                    paidBy: defaultPayer.isEmpty ? store.me : defaultPayer,
-                    accountID: defaultAccount,
-                    shares: store.household?.effectiveDefaultSplit ?? [:])
-            }
-            stage = .review
+            show(parsed)
         } catch StatementFileError.passwordRequired {
             stage = .password(source)
         } catch StatementFileError.wrongPassword {
@@ -200,6 +194,39 @@ struct StatementImportView: View {
         } catch {
             stage = .failed(error.localizedDescription)
         }
+    }
+
+    @MainActor
+    private func parseWithAI(_ text: String) async {
+        do {
+            stage = .working("Asking AI to find the transactions…")
+            let parsed = try await AIService.parseStatement(
+                text: text, currency: store.currency, configuration: store.aiConfiguration
+            ) { done, total in
+                if total > 1 { stage = .working("Asking AI to find the transactions… part \(min(done + 1, total)) of \(total)") }
+            }
+            show(parsed)
+        } catch {
+            stage = .failed(error.localizedDescription)
+        }
+    }
+
+    @MainActor
+    private func show(_ parsed: [ParsedTransaction]) {
+        guard !parsed.isEmpty else {
+            stage = .failed("No transactions were found in this file.")
+            return
+        }
+        drafts = parsed.map { p in
+            DraftTransaction(
+                parsed: p,
+                include: !p.isCredit && !DuplicateDetector.isLikelyDuplicate(p, existing: store.expenses),
+                isDuplicate: DuplicateDetector.isLikelyDuplicate(p, existing: store.expenses),
+                paidBy: defaultPayer.isEmpty ? store.me : defaultPayer,
+                accountID: defaultAccount,
+                shares: store.household?.effectiveDefaultSplit ?? [:])
+        }
+        stage = .review
     }
 }
 

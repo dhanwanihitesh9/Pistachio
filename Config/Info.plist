@@ -4,15 +4,16 @@
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Pistachio finds your household members' phones nearby so you can sync expenses without a server.</string>
-	<key>NSBluetoothAlwaysUsageDescription</key>
-	<string>Pistachio uses Bluetooth to sync expenses with household members' phones nearby.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_hh-ledger._tcp</string>
 		<string>_hh-ledger._udp</string>
 	</array>
-	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of a statement to import its transactions.</string>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<false/>
 	<key>CFBundleDocumentTypes</key>
