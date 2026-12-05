@@ -173,7 +173,8 @@ struct AccountPicker: View {
 // MARK: - Split editor
 
 /// Edits per-member percentages. A proportional bar shows the split at a glance; changing one
-/// member's slider or − / + rebalances the others so the total always stays at 100. Steps are 1%.
+/// member's slider, − / + or typed percentage rebalances the others so the total always stays at 100.
+/// The slider and stepper move in whole percents; a typed share can have up to 2 decimals.
 struct SplitEditor: View {
     @Environment(LedgerStore.self) private var store
     @Binding var shares: [MemberID: Double]
@@ -182,6 +183,7 @@ struct SplitEditor: View {
     var currency: String = ""
 
     private let palette: [Color] = [.green, .orange, .indigo, .pink, .teal, .blue]
+    @FocusState private var focusedMember: MemberID?
 
     var body: some View {
         let members = store.members
@@ -211,16 +213,19 @@ struct SplitEditor: View {
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
-                        Text("\(Int((shares[member.id] ?? 0).rounded()))%")
-                            .font(.body.weight(.semibold)).monospacedDigit()
-                            .frame(minWidth: 44, alignment: .trailing)
+                        PercentField(
+                            value: binding(for: member.id, among: members.map(\.id), wholePercent: false),
+                            member: member.id,
+                            focused: $focusedMember,
+                            label: "\(member.name)'s share"
+                        )
                     }
                     HStack(spacing: 12) {
                         // 1% steps: drag for big moves, use − / + to land on an exact whole percent.
                         Slider(value: binding(for: member.id, among: members.map(\.id)), in: 0...100, step: 1)
                             .tint(palette[index % palette.count])
                             .accessibilityLabel("\(member.name)'s share")
-                            .accessibilityValue("\(Int((shares[member.id] ?? 0).rounded())) percent")
+                            .accessibilityValue("\(SplitMath.percentText(shares[member.id] ?? 0)) percent")
                         Stepper("\(member.name)'s share", value: binding(for: member.id, among: members.map(\.id)), in: 0...100, step: 1)
                             .labelsHidden()
                             .fixedSize()
@@ -229,6 +234,14 @@ struct SplitEditor: View {
             }
         }
         .sensoryFeedback(.selection, trigger: shares)
+        .toolbar {
+            if focusedMember != nil {
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { focusedMember = nil }
+                }
+            }
+        }
     }
 
     private func splitBar(_ members: [Member]) -> some View {
@@ -259,21 +272,54 @@ struct SplitEditor: View {
         .controlSize(.small)
     }
 
-    private func binding(for id: MemberID, among ids: [MemberID]) -> Binding<Double> {
+    /// `wholePercent` snaps the edited share to a whole number (slider, stepper); typed values keep 2 decimals.
+    private func binding(for id: MemberID, among ids: [MemberID], wholePercent: Bool = true) -> Binding<Double> {
         Binding(
             get: { shares[id] ?? 0 },
             set: { raw in
-                let newValue = min(100, max(0, raw.rounded())) // whole percent for the member being edited
-                let others = ids.filter { $0 != id }
-                guard !others.isEmpty else { shares = [id: 100]; return }
-                let remaining = 100 - newValue
-                let otherTotal = others.reduce(0) { $0 + (shares[$1] ?? 0) }
-                var updated: [MemberID: Double] = [id: newValue]
-                for o in others {
-                    updated[o] = otherTotal > 0 ? (shares[o] ?? 0) / otherTotal * remaining : remaining / Double(others.count)
-                }
-                shares = updated.mapValues { ($0 * 100).rounded() / 100 }
+                let value = wholePercent ? raw.rounded() : raw
+                shares = SplitMath.rebalance(shares, setting: id, to: value, among: ids)
             })
+    }
+}
+
+/// A share typed as a number with up to 2 decimals. It applies when editing ends (Done, or moving
+/// to another field), so the other members don't rebalance on every keystroke.
+private struct PercentField: View {
+    @Binding var value: Double
+    var member: MemberID
+    var focused: FocusState<MemberID?>.Binding
+    var label: String
+    @State private var text = ""
+
+    var body: some View {
+        HStack(spacing: 1) {
+            TextField("0", text: $text)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .font(.body.weight(.semibold)).monospacedDigit()
+                .frame(width: 62)
+                .focused(focused, equals: member)
+                .accessibilityLabel(label)
+                .onSubmit(commit)
+            Text("%").font(.body.weight(.semibold))
+        }
+        .padding(.horizontal, 6).padding(.vertical, 3)
+        .background(.fill.tertiary, in: .rect(cornerRadius: 8))
+        .onAppear { text = SplitMath.percentText(value) }
+        .onChange(of: value) { _, new in
+            if focused.wrappedValue != member { text = SplitMath.percentText(new) }
+        }
+        .onChange(of: focused.wrappedValue) { old, new in
+            if old == member && new != member { commit() }
+        }
+    }
+
+    private func commit() {
+        if let typed = SplitMath.parsePercent(text), abs(typed - value) >= 0.005 {
+            value = typed
+        }
+        text = SplitMath.percentText(value)
     }
 }
 
